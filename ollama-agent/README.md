@@ -47,7 +47,7 @@ echo "Reply with the single word: pong" | uv run scripts/ollama_agent.py run dee
 ```text
 pong
 
-[ollama-agent] turns=1 is_error=False subtype=success session=… out=/tmp/ollama-agent-12345.out
+[ollama-agent] turns=1 is_error=False subtype=success session=… out=…/ollama-agent-ab12cd34/run.out
 ```
 
 Después una tarea real. Escribí la spec en un archivo; es lo único que ve el modelo:
@@ -55,17 +55,17 @@ Después una tarea real. Escribí la spec en un archivo; es lo único que ve el 
 ```markdown
 You are working in /path/to/repo. Draft a migration plan for the payments module.
 Read first: docs/architecture.md. Rules: cite file:line for every claim.
-Touch only: /tmp/plan.md. Leave untouched: everything in the repo.
+Touch only: /path/to/out/plan.md. Leave untouched: everything in the repo.
 Verify: every cited file exists.
-Write your report in Spanish to /tmp/plan.md: summary, steps, risks.
+Write your report in Spanish to /path/to/out/plan.md: summary, steps, risks.
 ```
 
 ```bash
-uv run scripts/ollama_agent.py run glm-5.3-flash:cloud spec.md /tmp/plan \
+uv run scripts/ollama_agent.py run glm-5.3-flash:cloud spec.md plan \
   --tools "Read Grep Glob Write" --max-turns 200
 ```
 
-El JSON completo queda en `/tmp/plan.out` y los errores en `/tmp/plan.err`. El comando termina con código 1 si el agente reporta error.
+El JSON completo queda en `plan.out` y los errores en `plan.err`, en la carpeta actual. Sin prefijo, el script escribe en un directorio temporal privado e imprime la ruta. Evitá prefijos en directorios compartidos como `/tmp`. El comando termina con código 1 si el agente reporta error.
 
 Para ver qué modelos hay (locales y catálogo de Ollama Cloud):
 
@@ -86,7 +86,7 @@ El tope existe porque cada agente es un Claude Code completo: lanzar muchos junt
 ## Lo que hay que saber
 
 - **Los modelos `:cloud` corren en los servidores de Ollama.** La spec y cada archivo o salida de herramienta que el agente lea salen de tu máquina. Para código o datos privados, pedí permiso o usá un modelo local.
-- **Mínimas herramientas.** Un plan o una revisión llevan `Read Grep Glob Write`, con la ruta de salida escrita en la spec.
+- **Mínimas herramientas.** Las herramientas que nombrás en `--tools` son las únicas que tiene el agente; el resto se le quita. Un plan o una revisión llevan `Read Grep Glob Write`, con la ruta de salida escrita en la spec.
 - **Un solo escritor por recurso compartido** (un archivo de diseño, el índice de git); los lectores pueden ir en paralelo.
 - **El resultado es una afirmación.** Verificá las citas, corré los tests, mirá el PNG exportado.
 - **Ruido esperado en `.err`:** `[claude-code:unrecognized_model]` y "claude.ai connectors are disabled". El costo que trae el JSON está calculado con precios de Anthropic; Ollama Cloud cobra a su manera.

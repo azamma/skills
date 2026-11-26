@@ -82,7 +82,9 @@ def now_iso():
 
 def git(cwd, *args):
     """stdout bytes of a read-only git call in `cwd`; CalledProcessError on failure, FileNotFoundError without git."""
-    cmd = ["git", "-C", str(cwd), "--no-pager", "-c", "color.ui=false", "-c", "core.quotepath=false", "--literal-pathspecs", *args]
+    # core.fsmonitor names a program git runs on work-tree scans; a walked repo's own config must not choose one.
+    cmd = ["git", "-C", str(cwd), "--no-pager", "-c", "color.ui=false", "-c", "core.quotepath=false",
+           "-c", "core.fsmonitor=false", "--literal-pathspecs", *args]
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
     return subprocess.run(cmd, capture_output=True, check=True, timeout=60, env=env).stdout
 

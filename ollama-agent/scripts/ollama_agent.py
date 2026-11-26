@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,13 @@ from typing import IO
 
 DEFAULT_URL = "http://localhost:11434"
 CLOUD_CATALOG = "https://ollama.com/api/tags"
-SLOT_DIR = Path(tempfile.gettempdir()) / "ollama-agent-slots"
+# One directory per OS user: a shared temp dir must not let another user hold or
+# redirect our locks.
+SLOT_DIR = (
+    Path(tempfile.gettempdir())
+    / f"ollama-agent-slots-{getattr(os, 'getuid', lambda: 'user')()}"
+)
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
 POLL_SECONDS = 5.0
 
 
@@ -47,12 +54,24 @@ def _try_lock(handle: IO[bytes]) -> bool:
     return True
 
 
+def open_private(path: Path, flags: int, mode: str = "wb") -> IO[bytes]:
+    """Open `path` for writing, owner-only, refusing to follow a symlink."""
+    return os.fdopen(os.open(path, flags | os.O_CREAT | NOFOLLOW, 0o600), mode)
+
+
 def try_slot(max_agents: int, slot_dir: Path = SLOT_DIR) -> IO[bytes] | None:
     """Return an open, locked slot file, or None when all slots are taken."""
-    slot_dir.mkdir(parents=True, exist_ok=True)
+    slot_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = os.lstat(slot_dir)
+    if not stat.S_ISDIR(info.st_mode) or (
+        hasattr(os, "getuid") and info.st_uid != os.getuid()
+    ):
+        raise SystemExit(
+            f"[ollama-agent] {slot_dir} is not a directory owned by this user"
+        )
     for number in range(1, max_agents + 1):
         # Stays open on purpose: the lock lives as long as the handle.
-        handle = open(slot_dir / f"{number}.lock", "a+b")  # noqa: SIM115
+        handle = open_private(slot_dir / f"{number}.lock", os.O_RDWR, "r+b")
         if _try_lock(handle):
             return handle
         handle.close()
@@ -75,6 +94,10 @@ def run_agent(
 
     command = [claude, "-p", "--model", model, "--output-format", "json"]
     command += ["--max-turns", str(max_turns), *extra]
+    # --allowedTools only pre-approves; --tools is what removes every other
+    # built-in tool from the child, whatever the user's own settings allow.
+    builtin = [tool.split("(")[0] for tool in tools if not tool.startswith("mcp__")]
+    command += ["--tools", ",".join(dict.fromkeys(builtin))]
     if not any(tool.startswith("mcp__") for tool in tools):
         # No MCP tool allowed: skip booting every MCP server the user has.
         command.append("--strict-mcp-config")
@@ -88,7 +111,11 @@ def run_agent(
         "ANTHROPIC_API_KEY": os.environ.get("OLLAMA_AGENT_KEY", "ollama"),
     }
     out_path, err_path = Path(f"{out}.out"), Path(f"{out}.err")
-    with open(out_path, "wb") as stdout, open(err_path, "wb") as stderr:
+    write = os.O_WRONLY | os.O_TRUNC
+    with (
+        open_private(out_path, write) as stdout,
+        open_private(err_path, write) as stderr,
+    ):
         subprocess.run(
             command,
             input=prompt.encode("utf-8"),
@@ -158,6 +185,15 @@ def selfcheck() -> int:
         assert third is not None, "released slot was not reusable"
         second.close()
         third.close()
+        if hasattr(os, "symlink") and NOFOLLOW & getattr(os, "O_NOFOLLOW", 0):
+            victim, link = slot_dir / "victim", slot_dir / "link.out"
+            victim.write_text("keep")
+            os.symlink(victim, link)
+            try:
+                open_private(link, os.O_WRONLY | os.O_TRUNC).close()
+            except OSError:
+                pass
+            assert victim.read_text() == "keep", "output write followed a symlink"
     print("selfcheck ok")
     return 0
 
@@ -208,7 +244,8 @@ def main(argv: list[str]) -> int:
     if not prompt.strip():
         parser.error("the spec is empty")
 
-    out = args.out or os.path.join(tempfile.gettempdir(), f"ollama-agent-{os.getpid()}")
+    # No prefix given: a fresh owner-only directory, so the path is not guessable.
+    out = args.out or os.path.join(tempfile.mkdtemp(prefix="ollama-agent-"), "run")
     # Cap on simultaneous agents: each one is a full Claude Code process, and on
     # a managed machine the antivirus scans every file it reads. The OS holds the
     # lock while `held` is open and drops it when this process exits.

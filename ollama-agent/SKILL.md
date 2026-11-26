@@ -60,7 +60,9 @@ uv run scripts/ollama_agent.py run <model> <spec.md> [out-prefix] \
 ```
 
 It saves `<out-prefix>.out` (JSON) and `.err`, and prints the final text plus
-`turns`, `is_error`, `subtype` and `session`.
+`turns`, `is_error`, `subtype`, `session` and the `.out` path. With no prefix it
+writes to a fresh private temp directory. Keep the prefix out of shared
+directories such as `/tmp`.
 
 The model sees only the spec, never this conversation. Fill every line of this
 skeleton:
@@ -74,9 +76,10 @@ Verify: <how, in a separate call>.
 Write your report in <language> to <absolute path>: <sections wanted>.
 ```
 
-- **Least tools.** Grant only what the task needs. Read-only work (plans,
-  premortems, reviews) gets `Read Grep Glob Write` with the output path spelled
-  out.
+- **Least tools.** Grant only what the task needs. The built-in tools you name
+  in `--tools` are the only ones the child has; everything else is removed.
+  Read-only work (plans, premortems, reviews) gets `Read Grep Glob Write` with
+  the output path spelled out.
 - **Smallest directory.** Point the agent at the smallest directory that answers
   the question and name the files or packages to start from. Every file it reads
   is scanned by the machine's antivirus.
