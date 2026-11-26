@@ -22,12 +22,14 @@ Para tareas de solo texto, donde todo el input entra en el prompt (resumir, clas
 Se activa sola cuando pedís "mandá a un DeepSeek / GLM / Kimi" o nombrás un modelo de Ollama para trabajo con herramientas. A mano:
 
 ```bash
-scripts/models.sh                                   # modelos locales + catálogo de Ollama Cloud
-scripts/run.sh deepseek-v4.1-flash:cloud - <<<"Reply with the single word: pong"
-scripts/run.sh glm-5.3-flash:cloud spec.md /tmp/plan --tools "Read Grep Glob" --max-turns 200
+uv run scripts/ollama_agent.py models               # modelos locales + catálogo de Ollama Cloud
+echo "Reply with the single word: pong" | uv run scripts/ollama_agent.py run deepseek-v4.1-flash:cloud -
+uv run scripts/ollama_agent.py run glm-5.3-flash:cloud spec.md /tmp/plan --tools "Read Grep Glob" --max-turns 200
 ```
 
-`run.sh` arma las variables de entorno, pone el prompt antes de `--allowedTools` (ese flag se come todo lo que viene después), cierra stdin, guarda el JSON en `<prefijo>.out` y los errores en `<prefijo>.err`, e imprime el texto final con `turns`, `is_error` y `subtype`.
+`ollama_agent.py` es un solo script de Python sin dependencias, pensado para correr igual en macOS, Linux y Windows (probado en macOS). Arma las variables de entorno, manda el prompt por stdin, guarda el JSON en `<prefijo>.out` y los errores en `<prefijo>.err`, e imprime el texto final con `turns`, `is_error` y `subtype`.
+
+Corre como mucho 3 agentes a la vez en la máquina (`OLLAMA_AGENT_MAX`); los demás esperan su turno. Cada agente es un Claude Code completo, y lanzar muchos juntos satura la CPU. Si la tarea no usa herramientas `mcp__`, el agente arranca sin levantar tus servidores MCP.
 
 Otro gateway compatible con Anthropic funciona igual: `OLLAMA_AGENT_URL` y, si hace falta, `OLLAMA_AGENT_KEY`.
 
@@ -42,4 +44,4 @@ Otro gateway compatible con Anthropic funciona igual: `OLLAMA_AGENT_URL` y, si h
 
 ## Requisitos
 
-[Claude Code](https://docs.claude.com/en/docs/claude-code) y [Ollama](https://ollama.com) corriendo. Para los modelos `:cloud`, una cuenta de Ollama con sesión iniciada (`ollama signin`).
+[Claude Code](https://docs.claude.com/en/docs/claude-code) y [Ollama](https://ollama.com) corriendo, y [uv](https://docs.astral.sh/uv/) para lanzar el script (o Python 3.9+ directo). Para los modelos `:cloud`, una cuenta de Ollama con sesión iniciada (`ollama signin`).

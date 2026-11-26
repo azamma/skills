@@ -1,4 +1,4 @@
-<svg width="100%" viewBox="0 0 1200 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ollama-agent: una terminal corre run.sh sobre glm-5.3-flash:cloud y el agente usa Read, Grep y Write; Claude Code completo sobre modelos de Ollama como DeepSeek, GLM, Kimi, Qwen y gpt-oss">
+<svg width="100%" viewBox="0 0 1200 320" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ollama-agent: una terminal corre ollama_agent.py sobre glm-5.3-flash:cloud y el agente usa Read, Grep y Write; Claude Code completo sobre modelos de Ollama como DeepSeek, GLM, Kimi, Qwen y gpt-oss">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#16181d"/>
@@ -50,8 +50,8 @@
     <text x="263" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" fill="#6d717a">claude -p → localhost:11434</text>
 
     <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">
-      <text x="22" y="72" fill="#ece8e1"><tspan fill="#d97757">$</tspan> run.sh glm-5.3-flash:cloud spec.md</text>
-      <text x="65" y="100" fill="#8b8f98">--tools "Read Grep Glob Write"</text>
+      <text x="22" y="72" fill="#ece8e1"><tspan fill="#d97757">$</tspan> ollama_agent.py run glm-5.3-flash:cloud</text>
+      <text x="65" y="100" fill="#8b8f98">spec.md --tools "Read Grep Glob Write"</text>
       <text x="22" y="138" fill="#c9c5bd"><tspan fill="#9fd8c4">●</tspan> Read<tspan x="120">ollama-agent/SKILL.md</tspan></text>
       <text x="22" y="166" fill="#c9c5bd"><tspan fill="#9fd8c4">●</tspan> Grep<tspan x="120">"allowedTools"</tspan></text>
       <text x="22" y="194" fill="#c9c5bd"><tspan fill="#9fd8c4">●</tspan> Write<tspan x="120">/tmp/plan.md</tspan></text>
