@@ -1,4 +1,4 @@
-<img src="assets/readme/hero.svg?v=1" width="100%" alt="ollama-agent: Claude Code completo, con tools y MCP, sobre modelos de Ollama como DeepSeek, GLM, Kimi, Qwen y gpt-oss">
+<img src="assets/readme/hero.svg?v=2" width="100%" alt="ollama-agent: Claude Code completo, con tools y MCP, sobre modelos de Ollama como DeepSeek, GLM, Kimi, Qwen y gpt-oss">
 
 # ollama-agent
 
@@ -17,31 +17,76 @@ Sirve para delegar trabajo acotado y bien especificado que necesita herramientas
 
 Para tareas de solo texto, donde todo el input entra en el prompt (resumir, clasificar, reescribir), conviene una llamada directa a `/api/chat` de Ollama.
 
-## Cómo usarla
+## Instalación
 
-Se activa sola cuando pedís "mandá a un DeepSeek / GLM / Kimi" o nombrás un modelo de Ollama para trabajo con herramientas. A mano:
+Hace falta:
+
+- [Claude Code](https://docs.claude.com/en/docs/claude-code).
+- [Ollama](https://ollama.com) corriendo. Para los modelos `:cloud`, una cuenta con sesión iniciada (`ollama signin`).
+- [uv](https://docs.astral.sh/uv/) para lanzar el script. Sin uv también corre con Python 3.9 o más nuevo: el script no tiene dependencias.
+
+Copiá la carpeta de la skill a tu directorio de skills de Claude Code:
 
 ```bash
-uv run scripts/ollama_agent.py models               # modelos locales + catálogo de Ollama Cloud
-echo "Reply with the single word: pong" | uv run scripts/ollama_agent.py run deepseek-v4.1-flash:cloud -
-uv run scripts/ollama_agent.py run glm-5.3-flash:cloud spec.md /tmp/plan --tools "Read Grep Glob" --max-turns 200
+git clone https://github.com/azamma/skills.git
+cp -r skills/ollama-agent ~/.claude/skills/
 ```
 
-`ollama_agent.py` es un solo script de Python sin dependencias, pensado para correr igual en macOS, Linux y Windows (probado en macOS). Arma las variables de entorno, manda el prompt por stdin, guarda el JSON en `<prefijo>.out` y los errores en `<prefijo>.err`, e imprime el texto final con `turns`, `is_error` y `subtype`.
+En Windows el destino es `%USERPROFILE%\.claude\skills\`. El script está pensado para correr igual en macOS, Linux y Windows; hasta ahora solo se probó en macOS.
 
-Corre como mucho 3 agentes a la vez en la máquina (`OLLAMA_AGENT_MAX`); los demás esperan su turno. Cada agente es un Claude Code completo, y lanzar muchos juntos satura la CPU. Si la tarea no usa herramientas `mcp__`, el agente arranca sin levantar tus servidores MCP.
+## Cómo usarla
 
-Otro gateway compatible con Anthropic funciona igual: `OLLAMA_AGENT_URL` y, si hace falta, `OLLAMA_AGENT_KEY`.
+Dentro de Claude Code se activa sola cuando pedís "mandá a un DeepSeek / GLM / Kimi" o nombrás un modelo de Ollama para trabajo con herramientas.
+
+A mano, desde la carpeta de la skill. Primero una prueba de que el modelo responde:
+
+```bash
+echo "Reply with the single word: pong" | uv run scripts/ollama_agent.py run deepseek-v4.1-flash:cloud -
+```
+
+```text
+pong
+
+[ollama-agent] turns=1 is_error=False subtype=success session=… out=/tmp/ollama-agent-12345.out
+```
+
+Después una tarea real. Escribí la spec en un archivo; es lo único que ve el modelo:
+
+```markdown
+You are working in /path/to/repo. Draft a migration plan for the payments module.
+Read first: docs/architecture.md. Rules: cite file:line for every claim.
+Touch only: /tmp/plan.md. Leave untouched: everything in the repo.
+Verify: every cited file exists.
+Write your report in Spanish to /tmp/plan.md: summary, steps, risks.
+```
+
+```bash
+uv run scripts/ollama_agent.py run glm-5.3-flash:cloud spec.md /tmp/plan \
+  --tools "Read Grep Glob Write" --max-turns 200
+```
+
+El JSON completo queda en `/tmp/plan.out` y los errores en `/tmp/plan.err`. El comando termina con código 1 si el agente reporta error.
+
+Para ver qué modelos hay (locales y catálogo de Ollama Cloud):
+
+```bash
+uv run scripts/ollama_agent.py models
+```
+
+## Configuración
+
+| Variable | Por defecto | Qué controla |
+|---|---|---|
+| `OLLAMA_AGENT_MAX` | `3` | Cuántos agentes corren a la vez en la máquina. Los demás esperan su turno. |
+| `OLLAMA_AGENT_URL` | `http://localhost:11434` | Otro gateway compatible con la API de Anthropic. |
+| `OLLAMA_AGENT_KEY` | `ollama` | Clave del gateway, si pide una real. |
+
+El tope existe porque cada agente es un Claude Code completo: lanzar muchos juntos satura la CPU. Si `--tools` no nombra ninguna herramienta `mcp__`, el agente arranca sin levantar tus servidores MCP.
 
 ## Lo que hay que saber
 
 - **Los modelos `:cloud` corren en los servidores de Ollama.** La spec y cada archivo o salida de herramienta que el agente lea salen de tu máquina. Para código o datos privados, pedí permiso o usá un modelo local.
-- **La spec es todo lo que ve el modelo:** objetivo, archivos que puede tocar, reglas, cómo verificar y dónde escribir el reporte.
-- **Mínimas herramientas.** Un plan o una revisión llevan `Read Grep Glob`, sin `Bash` ni `Edit`.
+- **Mínimas herramientas.** Un plan o una revisión llevan `Read Grep Glob Write`, con la ruta de salida escrita en la spec.
 - **Un solo escritor por recurso compartido** (un archivo de diseño, el índice de git); los lectores pueden ir en paralelo.
-- **El resultado es una afirmación, no un hecho.** Verificá las citas, corré los tests, mirá el PNG exportado.
-- **No son errores:** `[claude-code:unrecognized_model]` (busca el precio) y "claude.ai connectors are disabled". El costo que trae el JSON está calculado con precios de Anthropic, así que no vale.
-
-## Requisitos
-
-[Claude Code](https://docs.claude.com/en/docs/claude-code) y [Ollama](https://ollama.com) corriendo, y [uv](https://docs.astral.sh/uv/) para lanzar el script (o Python 3.9+ directo). Para los modelos `:cloud`, una cuenta de Ollama con sesión iniciada (`ollama signin`).
+- **El resultado es una afirmación.** Verificá las citas, corré los tests, mirá el PNG exportado.
+- **Ruido esperado en `.err`:** `[claude-code:unrecognized_model]` y "claude.ai connectors are disabled". El costo que trae el JSON está calculado con precios de Anthropic; Ollama Cloud cobra a su manera.
